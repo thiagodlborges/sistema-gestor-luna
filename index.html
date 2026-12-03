@@ -138,6 +138,7 @@
   <div class="tab" id="tabPainel" data-tab="painel" onclick="mudarTab('painel')">📊 Painel de Gestão</div>
   <div class="tab-secao" id="secaoCadastros">Cadastros</div>
   <div class="tab" id="tabFichas" data-tab="fichas" onclick="mudarTab('fichas')">📖 Fichas Técnicas</div>
+  <div class="tab" id="tabCadastroItens" data-tab="cadastroitens" onclick="mudarTab('cadastroitens')">🍨 Produtos & Variegatos</div>
 </nav>
 
 <main id="mainContent"><div class="loading">Carregando…</div></main>
@@ -236,6 +237,7 @@ async function verificarAcessoEIniciar(){
   if (!souGestorBackoffice){
     $('secaoCadastros').style.display = 'none';
     $('tabFichas').style.display = 'none';
+    $('tabCadastroItens').style.display = 'none';
   }
 
   $('carregandoOverlay').style.display = 'none';
@@ -263,6 +265,7 @@ async function mudarTab(tab){
   if (tab === 'producao') await renderProducao();
   else if (tab === 'painel') await renderPainel();
   else if (tab === 'fichas') await renderFichas();
+  else if (tab === 'cadastroitens') await renderCadastroItens();
 }
 
 async function carregarSabores(force){
@@ -699,6 +702,59 @@ function renderPainelConteudo(){
       }).join('')+
     '</tbody></table></div>'+
     renderAuditoriaHTML();
+}
+
+// ===================== CADASTRO DE PRODUTOS E VARIEGATOS =====================
+
+async function renderCadastroItens(){
+  $('mainContent').innerHTML =
+    '<div class="card"><h2>Novo produto (sabor)</h2>'+
+      '<p class="hint">O sabor é criado na Precificação Fábrica e já aparece em Lançar Produção e Fichas Técnicas.</p>'+
+      '<div class="row"><div class="field" style="flex:1;min-width:220px"><label>Nome do produto</label><input class="inp" id="ciProdNome" maxlength="80" placeholder="Ex: Pistache Siciliano"></div>'+
+      '<button class="btn" id="ciProdBtn" onclick="ciSalvarProduto()">Cadastrar produto</button></div>'+
+      '<div class="msg" id="ciProdMsg"></div>'+
+      '<div id="ciProdLista" class="loading">Carregando…</div></div>'+
+    '<div class="card"><h2>Novo variegato</h2>'+
+      '<p class="hint">O variegato é criado no cadastro do Estoque CD (categoria Variegatos).</p>'+
+      '<div class="row"><div class="field" style="flex:1;min-width:220px"><label>Nome do variegato</label><input class="inp" id="ciVarNome" maxlength="80" placeholder="Ex: Calda de caramelo salgado"></div>'+
+      '<div class="field"><label>Unidade</label><select class="inp" id="ciVarUn"><option value="kg">kg</option><option value="Un">Un</option></select></div>'+
+      '<button class="btn" id="ciVarBtn" onclick="ciSalvarVariegato()">Cadastrar variegato</button></div>'+
+      '<div class="msg" id="ciVarMsg"></div>'+
+      '<div id="ciVarLista" class="loading">Carregando…</div></div>';
+  await ciAtualizarListas();
+}
+
+async function ciAtualizarListas(){
+  const [sab, vars] = await Promise.all([carregarSabores(true), carregarVariegatos(true)]);
+  const tab = (lista, cab) => '<div class="table-wrap"><table><thead><tr>'+cab.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+lista+'</tbody></table></div>';
+  $('ciProdLista').className = '';
+  $('ciProdLista').innerHTML = tab(sab.map(s => '<tr><td>'+esc(s.nome)+'</td></tr>').join('') || '<tr><td>Nenhum produto.</td></tr>', ['Produtos ('+sab.length+')']);
+  $('ciVarLista').className = '';
+  $('ciVarLista').innerHTML = tab(vars.map(v => '<tr><td>'+esc(v.codigo)+'</td><td>'+esc(v.nome)+'</td><td>'+esc(v.unidade)+'</td></tr>').join('') || '<tr><td colspan="3">Nenhum variegato.</td></tr>', ['Código','Variegatos ('+vars.length+')','Unidade']);
+}
+
+async function ciSalvarProduto(){
+  const nome = $('ciProdNome').value.trim();
+  if (!nome){ showMsg('ciProdMsg','Informe o nome do produto.','err'); return; }
+  $('ciProdBtn').disabled = true;
+  const { error } = await sb.rpc('gestor_cadastrar_produto', { p_nome: nome });
+  $('ciProdBtn').disabled = false;
+  if (error){ showMsg('ciProdMsg', error.message, 'err'); return; }
+  $('ciProdNome').value = '';
+  showMsg('ciProdMsg','Produto "'+nome+'" cadastrado.','ok');
+  await ciAtualizarListas();
+}
+
+async function ciSalvarVariegato(){
+  const nome = $('ciVarNome').value.trim();
+  if (!nome){ showMsg('ciVarMsg','Informe o nome do variegato.','err'); return; }
+  $('ciVarBtn').disabled = true;
+  const { error } = await sb.rpc('gestor_cadastrar_variegato', { p_nome: nome, p_unidade: $('ciVarUn').value });
+  $('ciVarBtn').disabled = false;
+  if (error){ showMsg('ciVarMsg', error.message, 'err'); return; }
+  $('ciVarNome').value = '';
+  showMsg('ciVarMsg','Variegato "'+nome+'" cadastrado.','ok');
+  await ciAtualizarListas();
 }
 
 // ===================== FICHAS TÉCNICAS (CADASTRO) =====================
